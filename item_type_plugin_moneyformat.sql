@@ -59,34 +59,189 @@ wwv_flow_imp_shared.create_plugin(
 ,p_apexlang_name=>'moneyformat'
 ,p_supported_component_types=>'APEX_APPLICATION_PAGE_ITEMS'
 ,p_plsql_code=>wwv_flow_string.join(wwv_flow_t_varchar2(
+'e_numeric_overflow exception;',
+'pragma exception_init(e_numeric_overflow, -1426);',
+'',
+'type t_moneyformat_settings is record (',
+'    decimal_character varchar2(32767),',
+'    group_separator   varchar2(32767),',
+'    alternative       varchar2(32767),',
+'    decimal_places    varchar2(32767),',
+'    currency_label    varchar2(32767),',
+'    currency_position varchar2(32767),',
+'    negative_amounts  varchar2(32767),',
+'    minimum_text      varchar2(32767),',
+'    maximum_text      varchar2(32767),',
+'    minimum_value     number,',
+'    maximum_value     number,',
+'    error_message     varchar2(4000)',
+');',
+'',
+'function decimal_number(p_value in varchar2) return number is',
+'    l_digits varchar2(32767) := ltrim(p_value, ''+-'');',
+'    l_sign   pls_integer := case when substr(p_value, 1, 1) = ''-'' then -1 else 1 end;',
+'    l_point  pls_integer := instr(l_digits, ''.'');',
+'    l_fraction varchar2(32767);',
+'begin',
+'    if not regexp_like(p_value, ''^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$'') then',
+'        raise value_error;',
+'    end if;',
+'',
+'    if l_point = 0 then',
+'        return l_sign * to_number(l_digits);',
+'    end if;',
+'    l_fraction := substr(l_digits, l_point + 1);',
+'    return l_sign * (nvl(to_number(substr(l_digits, 1, l_point - 1)), 0) +',
+'        to_number(l_fraction) / power(10, length(l_fraction)));',
+'end decimal_number;',
+'',
+'function moneyformat_settings(p_item in apex_plugin.t_item) return t_moneyformat_settings is',
+'    l_settings t_moneyformat_settings;',
+'    l_preset constant varchar2(32767) := p_item.attributes.get_varchar2(''format-preset'');',
+'begin',
+'    l_settings.decimal_character := coalesce(',
+'        p_item.attributes.get_varchar2(''decimal-character''),',
+'        case when l_preset = ''space-comma'' then '','' else ''.'' end',
+'    );',
+'    l_settings.group_separator := coalesce(',
+'        p_item.attributes.get_varchar2(''digit-group-separator''),',
+'        case l_preset when ''space-comma'' then '' '' when ''comma-dot'' then '','' end',
+'    );',
+'    if l_settings.group_separator = ''none'' then',
+'        l_settings.group_separator := null;',
+'    end if;',
+'',
+'    l_settings.alternative := p_item.attributes.get_varchar2(''decimal-character-alternative'');',
+'    l_settings.decimal_places := p_item.attributes.get_varchar2(''decimal-places'');',
+'    l_settings.currency_label := trim(p_item.attributes.get_varchar2(''currency-label''));',
+'    l_settings.currency_position := nvl(p_item.attributes.get_varchar2(''currency-position''), ''suffix'');',
+'    l_settings.negative_amounts := p_item.attributes.get_varchar2(''negative-amounts'');',
+'    l_settings.minimum_text := trim(p_item.attributes.get_varchar2(''minimum-amount''));',
+'    l_settings.maximum_text := trim(p_item.attributes.get_varchar2(''maximum-amount''));',
+'',
+'    if l_settings.group_separator = l_settings.decimal_character then',
+'        l_settings.error_message := ''Decimal Character and Digit Group Separator must be different.'';',
+'    elsif l_settings.group_separator = l_settings.alternative then',
+'        l_settings.error_message := ''Decimal Character Alternative and Digit Group Separator must be different.'';',
+'    elsif l_settings.alternative = l_settings.decimal_character then',
+'        l_settings.error_message := ''Decimal Character Alternative and Decimal Character must be different.'';',
+'    elsif l_settings.decimal_places is not null and not regexp_like(l_settings.decimal_places, ''^([0-9]|10)$'') then',
+'        l_settings.error_message := ''Decimal Places must be a whole number from 0 to 10.'';',
+'    elsif length(l_settings.currency_label) > 20 or regexp_like(l_settings.currency_label, ''[0-9.,()+-]'') or',
+'        instr(l_settings.currency_label, unistr(''\2212'')) > 0 then',
+'        l_settings.error_message := ''Currency must be a symbol or code of up to 20 characters without digits, signs or separators.'';',
+'    else',
+'        if l_settings.minimum_text is not null then',
+'            l_settings.minimum_value := decimal_number(l_settings.minimum_text);',
+'        end if;',
+'        if l_settings.maximum_text is not null then',
+'            l_settings.maximum_value := decimal_number(l_settings.maximum_text);',
+'        end if;',
+'        if l_settings.minimum_value > l_settings.maximum_value then',
+'            l_settings.error_message := ''Minimum Amount must not exceed Maximum Amount.'';',
+'        elsif l_settings.negative_amounts = ''forbid'' and l_settings.maximum_value < 0 then',
+'            l_settings.error_message := ''Maximum Amount must not be negative when negative amounts are prohibited.'';',
+'        end if;',
+'    end if;',
+'    return l_settings;',
+'exception',
+'    when value_error or invalid_number or e_numeric_overflow then',
+'        l_settings.error_message := ''Enter limits without grouping and use a period for decimals, for example 1000.50.'';',
+'        return l_settings;',
+'end moneyformat_settings;',
+'',
+'procedure validate_item(',
+'    p_item   in            apex_plugin.t_item,',
+'    p_plugin in            apex_plugin.t_plugin,',
+'    p_param  in            apex_plugin.t_item_validation_param,',
+'    p_result in out nocopy apex_plugin.t_item_validation_result',
+') is',
+'    l_settings constant t_moneyformat_settings := moneyformat_settings(p_item);',
+'    l_value    varchar2(32767) := trim(replace(p_param.value, unistr(''\2212''), ''-''));',
+'    l_negative boolean := false;',
+'    l_number   number;',
+'    l_decimal  pls_integer;',
+'begin',
+'    p_result.display_location := apex_plugin.c_inline_with_field_and_notif;',
+'    p_result.page_item_name := p_item.name;',
+'',
+'    if l_settings.error_message is not null then',
+'        p_result.message := l_settings.error_message;',
+'        return;',
+'    end if;',
+'    if l_value is null or (l_settings.minimum_text is null and l_settings.maximum_text is null',
+'        and nvl(l_settings.negative_amounts, ''minus'') <> ''forbid'' and l_settings.decimal_places is null) then',
+'        return;',
+'    end if;',
+'',
+'    if substr(l_value, 1, 1) = ''('' and substr(l_value, -1) = '')'' then',
+'        l_negative := true;',
+'        l_value := trim(substr(l_value, 2, length(l_value) - 2));',
+'    elsif substr(l_value, 1, 1) = ''-'' then',
+'        l_negative := true;',
+'        l_value := ltrim(substr(l_value, 2));',
+'    end if;',
+'',
+'    if l_settings.currency_label is not null then',
+'        if l_settings.currency_position = ''prefix'' and',
+'            substr(l_value, 1, length(l_settings.currency_label)) = l_settings.currency_label then',
+'            l_value := ltrim(substr(l_value, length(l_settings.currency_label) + 1));',
+'        elsif l_settings.currency_position = ''suffix'' and',
+'            substr(l_value, -length(l_settings.currency_label)) = l_settings.currency_label then',
+'            l_value := rtrim(substr(l_value, 1, length(l_value) - length(l_settings.currency_label)));',
+'        end if;',
+'    end if;',
+'',
+'    if not l_negative and substr(l_value, 1, 1) = ''-'' then',
+'        l_negative := true;',
+'        l_value := ltrim(substr(l_value, 2));',
+'    end if;',
+'',
+'    l_decimal := instr(l_value, l_settings.decimal_character);',
+'    if l_settings.group_separator is not null then',
+'        if l_decimal > 0 then',
+'            l_value := replace(substr(l_value, 1, l_decimal - 1), l_settings.group_separator) ||',
+'                substr(l_value, l_decimal);',
+'        else',
+'            l_value := replace(l_value, l_settings.group_separator);',
+'        end if;',
+'    end if;',
+'    l_value := replace(l_value, l_settings.decimal_character, ''.'');',
+'',
+'    if l_value is null or not regexp_like(l_value, ''^([0-9]+(\.[0-9]+)?|\.[0-9]+)$'') then',
+'        raise value_error;',
+'    end if;',
+'    l_number := decimal_number(case when l_negative then ''-'' end || l_value);',
+'',
+'    if l_number < 0 and l_settings.negative_amounts = ''forbid'' then',
+'        p_result.message := ''Negative amounts are not allowed.'';',
+'    elsif l_number < l_settings.minimum_value then',
+'        p_result.message := ''Amount must be at least '' || l_settings.minimum_text || ''.'';',
+'    elsif l_number > l_settings.maximum_value then',
+'        p_result.message := ''Amount must be no greater than '' || l_settings.maximum_text || ''.'';',
+'    elsif l_settings.decimal_places is not null and instr(l_value, ''.'') > 0',
+'        and length(substr(l_value, instr(l_value, ''.'') + 1)) > to_number(l_settings.decimal_places) then',
+'        p_result.message := ''Amount may have up to '' || l_settings.decimal_places || '' decimal places.'';',
+'    end if;',
+'exception',
+'    when value_error or invalid_number or e_numeric_overflow then',
+'        p_result.message := ''Enter a valid amount.'';',
+'end validate_item;',
+'',
 'procedure render_item(',
 '    p_item   in            apex_plugin.t_item,',
 '    p_plugin in            apex_plugin.t_plugin,',
 '    p_param  in            apex_plugin.t_item_render_param,',
 '    p_result in out nocopy apex_plugin.t_item_render_result',
 ') is',
-'    l_decimal      constant varchar2(32767) := nvl(p_item.attributes.get_varchar2(''decimal-character''), ''.'');',
-'    l_group        constant varchar2(32767) := p_item.attributes.get_varchar2(''digit-group-separator'');',
-'    l_alternative  constant varchar2(32767) := p_item.attributes.get_varchar2(''decimal-character-alternative'');',
-'    l_places       constant varchar2(32767) := nvl(p_item.attributes.get_varchar2(''decimal-places''), ''2'');',
+'    l_settings constant t_moneyformat_settings := moneyformat_settings(p_item);',
 '    l_display_only constant boolean := p_param.is_printer_friendly or p_param.is_readonly;',
 '    l_id_attribute constant varchar2(32767) := '' id="'' || apex_escape.html_attribute(p_item.name) || ''"'';',
-'    l_error   varchar2(4000);',
 '    l_options varchar2(32767);',
 'begin',
-'    if l_group = l_decimal then',
-'        l_error := ''Decimal Character and Digit Group Separator must be different.'';',
-'    elsif l_group = l_alternative then',
-'        l_error := ''Decimal Character Alternative and Digit Group Separator must be different.'';',
-'    elsif l_alternative = l_decimal then',
-'        l_error := ''Decimal Character Alternative and Decimal Character must be different.'';',
-'    elsif not regexp_like(l_places, ''^([0-9]|10)$'') then',
-'        l_error := ''Decimal Places must be a whole number from 0 to 10.'';',
-'    end if;',
-'',
-'    if l_error is not null then',
+'    if l_settings.error_message is not null then',
 '        sys.htp.prn(''<span'' || l_id_attribute || '' role="alert">'' ||',
-'            apex_escape.html(''MoneyFormat ('' || p_item.name || ''): '' || l_error) || ''</span>'');',
+'            apex_escape.html(''MoneyFormat ('' || p_item.name || ''): '' || l_settings.error_message) || ''</span>'');',
 '        return;',
 '    end if;',
 '',
@@ -102,12 +257,30 @@ wwv_flow_imp_shared.create_plugin(
 '        p_result.is_navigable := true;',
 '    end if;',
 '',
-'    l_options := ''decimalCharacter: '' || apex_escape.js_literal(l_decimal) ||',
-'        '', digitGroupSeparator: '' || nvl(apex_escape.js_literal(l_group), q''['''']'') ||',
-'        '', decimalPlaces: '' || l_places;',
+'    l_options := ''decimalCharacter: '' || apex_escape.js_literal(l_settings.decimal_character) ||',
+'        '', digitGroupSeparator: '' || nvl(apex_escape.js_literal(l_settings.group_separator), q''['''']'') ||',
+'        '', overrideMinMaxLimits: "ignore"'' ||',
+'        case when l_settings.decimal_places is null then '', decimalPlaces: 38, allowDecimalPadding: false''',
+'             else '', decimalPlaces: '' || l_settings.decimal_places end;',
 '',
-'    if l_alternative is not null then',
-'        l_options := l_options || '', decimalCharacterAlternative: '' || apex_escape.js_literal(l_alternative);',
+'    if l_settings.alternative is not null then',
+'        l_options := l_options || '', decimalCharacterAlternative: '' || apex_escape.js_literal(l_settings.alternative);',
+'    end if;',
+'',
+'    if l_settings.currency_label is not null then',
+'        if l_settings.currency_position = ''prefix'' then',
+'            l_options := l_options || '', currencySymbolPlacement: "p", currencySymbol: '' ||',
+'                apex_escape.js_literal(l_settings.currency_label);',
+'        else',
+'            l_options := l_options || '', currencySymbolPlacement: "s", currencySymbol: '' ||',
+'                apex_escape.js_literal('' '' || l_settings.currency_label);',
+'        end if;',
+'    end if;',
+'',
+'    if l_settings.negative_amounts = ''parentheses'' then',
+'        l_options := l_options || '', negativeBracketsTypeOnBlur: "(,)"'';',
+'    elsif l_settings.negative_amounts = ''minus'' then',
+'        l_options := l_options || '', negativeSignCharacter: '' || apex_escape.js_literal(unistr(''\2212''));',
 '    end if;',
 '',
 '    apex_javascript.add_library(',
@@ -123,9 +296,9 @@ wwv_flow_imp_shared.create_plugin(
 '            let value = editable ? element.value : element.textContent;',
 '',
 '            if (value.trim() !== "") {',
-'                // At zero places, a dot followed by a full group can be a submitted thousands separator.',
-'                if (options.decimalPlaces === 0 && options.digitGroupSeparator === "." &&',
-'                    /^-?[0-9]{1,3}(\.[0-9]{3})+$/.test(value)) {',
+'                // A grouped integer can be returned without a decimal marker when padding is off.',
+'                if ((options.decimalPlaces === 0 || options.allowDecimalPadding === false) &&',
+'                    options.digitGroupSeparator === "." && /^-?[0-9]{1,3}(\.[0-9]{3})+$/.test(value)) {',
 '                    value = value.replace(/\./g, "");',
 '                }',
 '',
@@ -154,10 +327,11 @@ wwv_flow_imp_shared.create_plugin(
 ''))
 ,p_api_version=>3
 ,p_render_function=>'render_item'
+,p_validation_function=>'validate_item'
 ,p_item_session_state_data_type=>'VARCHAR2'
 ,p_standard_attributes=>'VISIBLE:FORM_ELEMENT:SESSION_STATE:READONLY'
 ,p_version_scn=>'SH256:EAJ6P4_gtxg6LEAYQbQIYinPLz_67syJskcXteC41nU'
-,p_version_identifier=>'1.1'
+,p_version_identifier=>'1.2'
 ,p_about_url=>'https://github.com/Ruslan-Shevyrev/apex-plugin-money-format'
 ,p_files_version=>2461378160954
 );
@@ -254,7 +428,6 @@ wwv_flow_imp_shared.create_plugin_attribute(
 ,p_apexlang_name=>'decimalPlaces'
 ,p_attribute_type=>'SELECT LIST'
 ,p_is_required=>false
-,p_default_value=>'2'
 ,p_is_translatable=>false
 ,p_lov_type=>'STATIC'
 );
@@ -345,6 +518,151 @@ wwv_flow_imp_shared.create_plugin_attr_value(
 ,p_display_value=>'10'
 ,p_return_value=>'10'
 ,p_apexlang_name=>'places10'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034268)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20188900902812988269)
+,p_display_sequence=>40
+,p_display_value=>'None'
+,p_return_value=>'none'
+,p_apexlang_name=>'none'
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034269)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>5
+,p_display_sequence=>50
+,p_static_id=>'format-preset'
+,p_prompt=>'Format Preset'
+,p_apexlang_name=>'formatPreset'
+,p_attribute_type=>'SELECT LIST'
+,p_is_required=>false
+,p_is_translatable=>false
+,p_lov_type=>'STATIC'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034270)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034269)
+,p_display_sequence=>10
+,p_display_value=>'Space and comma (1 234,56)'
+,p_return_value=>'space-comma'
+,p_apexlang_name=>'spaceComma'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034271)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034269)
+,p_display_sequence=>20
+,p_display_value=>'Comma and period (1,234.56)'
+,p_return_value=>'comma-dot'
+,p_apexlang_name=>'commaDot'
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034272)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>6
+,p_display_sequence=>60
+,p_static_id=>'currency-label'
+,p_prompt=>'Currency'
+,p_apexlang_name=>'currencyLabel'
+,p_attribute_type=>'TEXT'
+,p_is_required=>false
+,p_is_translatable=>false
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034273)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>7
+,p_display_sequence=>70
+,p_static_id=>'currency-position'
+,p_prompt=>'Currency Position'
+,p_apexlang_name=>'currencyPosition'
+,p_attribute_type=>'SELECT LIST'
+,p_is_required=>false
+,p_is_translatable=>false
+,p_lov_type=>'STATIC'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034274)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034273)
+,p_display_sequence=>10
+,p_display_value=>'Prefix'
+,p_return_value=>'prefix'
+,p_apexlang_name=>'prefix'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034275)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034273)
+,p_display_sequence=>20
+,p_display_value=>'Suffix'
+,p_return_value=>'suffix'
+,p_apexlang_name=>'suffix'
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034276)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>8
+,p_display_sequence=>80
+,p_static_id=>'minimum-amount'
+,p_prompt=>'Minimum Amount'
+,p_apexlang_name=>'minimumAmount'
+,p_attribute_type=>'TEXT'
+,p_is_required=>false
+,p_is_translatable=>false
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034277)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>9
+,p_display_sequence=>90
+,p_static_id=>'maximum-amount'
+,p_prompt=>'Maximum Amount'
+,p_apexlang_name=>'maximumAmount'
+,p_attribute_type=>'TEXT'
+,p_is_required=>false
+,p_is_translatable=>false
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034278)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>10
+,p_display_sequence=>100
+,p_static_id=>'negative-amounts'
+,p_prompt=>'Negative Amounts'
+,p_apexlang_name=>'negativeAmounts'
+,p_attribute_type=>'SELECT LIST'
+,p_is_required=>false
+,p_is_translatable=>false
+,p_lov_type=>'STATIC'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034279)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034278)
+,p_display_sequence=>10
+,p_display_value=>'Minus sign'
+,p_return_value=>'minus'
+,p_apexlang_name=>'minus'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034280)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034278)
+,p_display_sequence=>20
+,p_display_value=>'Parentheses'
+,p_return_value=>'parentheses'
+,p_apexlang_name=>'parentheses'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034281)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034278)
+,p_display_sequence=>30
+,p_display_value=>'Not allowed'
+,p_return_value=>'forbid'
+,p_apexlang_name=>'forbid'
 );
 end;
 /
