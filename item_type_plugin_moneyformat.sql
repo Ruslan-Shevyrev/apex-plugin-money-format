@@ -65,26 +65,46 @@ wwv_flow_imp_shared.create_plugin(
 '    p_param  in            apex_plugin.t_item_render_param,',
 '    p_result in out nocopy apex_plugin.t_item_render_result',
 ') is',
-'    l_decimal     constant varchar2(32767) := nvl(p_item.attributes.get_varchar2(''decimal-character''), ''.'');',
-'    l_group       constant varchar2(32767) := p_item.attributes.get_varchar2(''digit-group-separator'');',
-'    l_alternative constant varchar2(32767) := p_item.attributes.get_varchar2(''decimal-character-alternative'');',
+'    l_decimal      constant varchar2(32767) := nvl(p_item.attributes.get_varchar2(''decimal-character''), ''.'');',
+'    l_group        constant varchar2(32767) := p_item.attributes.get_varchar2(''digit-group-separator'');',
+'    l_alternative  constant varchar2(32767) := p_item.attributes.get_varchar2(''decimal-character-alternative'');',
+'    l_places       constant varchar2(32767) := nvl(p_item.attributes.get_varchar2(''decimal-places''), ''2'');',
+'    l_display_only constant boolean := p_param.is_printer_friendly or p_param.is_readonly;',
+'    l_id_attribute constant varchar2(32767) := '' id="'' || apex_escape.html_attribute(p_item.name) || ''"'';',
+'    l_error   varchar2(4000);',
 '    l_options varchar2(32767);',
 'begin',
-'    if p_param.is_printer_friendly or p_param.is_readonly then',
-'        sys.htp.prn(apex_escape.html(p_param.value));',
+'    if l_group = l_decimal then',
+'        l_error := ''Decimal Character and Digit Group Separator must be different.'';',
+'    elsif l_group = l_alternative then',
+'        l_error := ''Decimal Character Alternative and Digit Group Separator must be different.'';',
+'    elsif l_alternative = l_decimal then',
+'        l_error := ''Decimal Character Alternative and Decimal Character must be different.'';',
+'    elsif not regexp_like(l_places, ''^([0-9]|10)$'') then',
+'        l_error := ''Decimal Places must be a whole number from 0 to 10.'';',
+'    end if;',
+'',
+'    if l_error is not null then',
+'        sys.htp.prn(''<span'' || l_id_attribute || '' role="alert">'' ||',
+'            apex_escape.html(''MoneyFormat ('' || p_item.name || ''): '' || l_error) || ''</span>'');',
 '        return;',
 '    end if;',
 '',
-'    sys.htp.prn(',
-'        ''<input type="text" inputmode="decimal"'' ||',
-'        '' id="'' || apex_escape.html_attribute(p_item.name) || ''"'' ||',
-'        '' name="'' || apex_escape.html_attribute(apex_plugin.get_input_name_for_item) || ''"'' ||',
-'        '' class="'' || apex_escape.html_attribute(''apex-item-text text_field '' || p_item.element_css_classes) || ''"'' ||',
-'        '' value="'' || apex_escape.html_attribute(p_param.value) || ''">''',
-'    );',
+'    if l_display_only then',
+'        sys.htp.prn(''<span'' || l_id_attribute || ''>'' || apex_escape.html(p_param.value) || ''</span>'');',
+'    else',
+'        sys.htp.prn(',
+'            ''<input type="text" inputmode="decimal"'' || l_id_attribute ||',
+'            '' name="'' || apex_escape.html_attribute(apex_plugin.get_input_name_for_item) || ''"'' ||',
+'            '' class="'' || apex_escape.html_attribute(''apex-item-text text_field '' || p_item.element_css_classes) || ''"'' ||',
+'            '' value="'' || apex_escape.html_attribute(p_param.value) || ''">''',
+'        );',
+'        p_result.is_navigable := true;',
+'    end if;',
 '',
 '    l_options := ''decimalCharacter: '' || apex_escape.js_literal(l_decimal) ||',
-'        '', digitGroupSeparator: '' || nvl(apex_escape.js_literal(l_group), q''['''']'');',
+'        '', digitGroupSeparator: '' || nvl(apex_escape.js_literal(l_group), q''['''']'') ||',
+'        '', decimalPlaces: '' || l_places;',
 '',
 '    if l_alternative is not null then',
 '        l_options := l_options || '', decimalCharacterAlternative: '' || apex_escape.js_literal(l_alternative);',
@@ -97,19 +117,48 @@ wwv_flow_imp_shared.create_plugin(
 '    );',
 '',
 '    apex_javascript.add_onload_code(',
-'        ''new AutoNumeric(document.getElementById('' || apex_escape.js_literal(p_item.name) ||',
+'        ''(function (element, options) {'' ||',
+'        q''~',
+'            const editable = element.tagName === "INPUT";',
+'            let value = editable ? element.value : element.textContent;',
+'',
+'            if (value.trim() !== "") {',
+'                // At zero places, a dot followed by a full group can be a submitted thousands separator.',
+'                if (options.decimalPlaces === 0 && options.digitGroupSeparator === "." &&',
+'                    /^-?[0-9]{1,3}(\.[0-9]{3})+$/.test(value)) {',
+'                    value = value.replace(/\./g, "");',
+'                }',
+'',
+'                try {',
+'                    value = AutoNumeric.format(value, options);',
+'                } catch (error) {',
+'                    // Keep an unrecognized value visible so it can be corrected.',
+'                    return;',
+'                }',
+'',
+'                if (editable) {',
+'                    element.value = value;',
+'                } else {',
+'                    element.textContent = value;',
+'                }',
+'            }',
+'',
+'            if (editable) {',
+'                new AutoNumeric(element, options);',
+'            }',
+'        ~'' ||',
+'        ''})(document.getElementById('' || apex_escape.js_literal(p_item.name) ||',
 '        ''), {'' || l_options || ''});''',
 '    );',
-'',
-'    p_result.is_navigable := true;',
 'end render_item;',
 ''))
 ,p_api_version=>3
 ,p_render_function=>'render_item'
 ,p_item_session_state_data_type=>'VARCHAR2'
-,p_standard_attributes=>'VISIBLE:FORM_ELEMENT:SESSION_STATE'
+,p_standard_attributes=>'VISIBLE:FORM_ELEMENT:SESSION_STATE:READONLY'
 ,p_version_scn=>'SH256:EAJ6P4_gtxg6LEAYQbQIYinPLz_67syJskcXteC41nU'
-,p_version_identifier=>'1.0'
+,p_version_identifier=>'1.1'
+,p_about_url=>'https://github.com/Ruslan-Shevyrev/apex-plugin-money-format'
 ,p_files_version=>2461378160954
 );
 wwv_flow_imp_shared.create_plugin_attribute(
@@ -193,6 +242,109 @@ wwv_flow_imp_shared.create_plugin_attr_value(
 ,p_display_value=>'Space'
 ,p_return_value=>' '
 ,p_apexlang_name=>'space'
+);
+wwv_flow_imp_shared.create_plugin_attribute(
+ p_id=>wwv_flow_imp.id(20192708955939034256)
+,p_plugin_id=>wwv_flow_imp.id(20188561751661956963)
+,p_attribute_scope=>'COMPONENT'
+,p_attribute_sequence=>4
+,p_display_sequence=>40
+,p_static_id=>'decimal-places'
+,p_prompt=>'Decimal Places'
+,p_apexlang_name=>'decimalPlaces'
+,p_attribute_type=>'SELECT LIST'
+,p_is_required=>false
+,p_default_value=>'2'
+,p_is_translatable=>false
+,p_lov_type=>'STATIC'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034257)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>10
+,p_display_value=>'0'
+,p_return_value=>'0'
+,p_apexlang_name=>'places0'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034258)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>20
+,p_display_value=>'1'
+,p_return_value=>'1'
+,p_apexlang_name=>'places1'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034259)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>30
+,p_display_value=>'2'
+,p_return_value=>'2'
+,p_apexlang_name=>'places2'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034260)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>40
+,p_display_value=>'3'
+,p_return_value=>'3'
+,p_apexlang_name=>'places3'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034261)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>50
+,p_display_value=>'4'
+,p_return_value=>'4'
+,p_apexlang_name=>'places4'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034262)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>60
+,p_display_value=>'5'
+,p_return_value=>'5'
+,p_apexlang_name=>'places5'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034263)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>70
+,p_display_value=>'6'
+,p_return_value=>'6'
+,p_apexlang_name=>'places6'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034264)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>80
+,p_display_value=>'7'
+,p_return_value=>'7'
+,p_apexlang_name=>'places7'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034265)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>90
+,p_display_value=>'8'
+,p_return_value=>'8'
+,p_apexlang_name=>'places8'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034266)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>100
+,p_display_value=>'9'
+,p_return_value=>'9'
+,p_apexlang_name=>'places9'
+);
+wwv_flow_imp_shared.create_plugin_attr_value(
+ p_id=>wwv_flow_imp.id(20192708955939034267)
+,p_plugin_attribute_id=>wwv_flow_imp.id(20192708955939034256)
+,p_display_sequence=>110
+,p_display_value=>'10'
+,p_return_value=>'10'
+,p_apexlang_name=>'places10'
 );
 end;
 /

@@ -22,8 +22,9 @@ Oracle APEX **26.2.2**.
    | Decimal Character | Character displayed between the integer and fractional parts. | **Comma** |
    | Digit Group Separator | Character between groups of digits. Leave blank to disable grouping. | **Space** |
    | Decimal Character Alternative | Additional character accepted as a decimal separator when typing. | `.` |
+   | Decimal Places | Digits after the decimal separator, from 0 to 10. The default is 2. | **2** |
 
-4. Save and run the page. With these settings, typing `1234.56` displays `1 234,56`. Choose different characters for the decimal and grouping separators.
+4. Save and run the page. With these settings, typing `1234.56` displays `1 234,56`. Use a different character for each configured separator. Existing values and read-only fields use the same display settings.
 
 If the item feeds a database `NUMBER` column, check the submitted value in session state. If it contains separators, remove grouping and use an explicit decimal separator when converting it to a number.
 
@@ -31,7 +32,7 @@ If the item feeds a database `NUMBER` column, check the submitted value in sessi
 
 1. In **Shared Components → Plug-ins → Create → From Scratch**, create an **Item Type** named **MoneyFormat** with static ID `MONEYFORMAT`.
 2. Paste [render_item.sql](src/plsql/render_item.sql) into **Source → PL/SQL Code**. Enter `render_item` in **Callbacks → Render Procedure/Function Name**.
-3. Under **Supported for**, select **Page Items** only. Select **VARCHAR2** under **Session State → Data Types**. Under **Standard Attributes**, select **Is Visible Widget** first, then **Standard Form Element** and **Session State Changeable**. Save the plug-in.
+3. Under **Supported for**, select **Page Items** only. Select **VARCHAR2** under **Session State → Data Types**. Under **Standard Attributes**, select **Is Visible Widget** first, then **Standard Form Element**, **Session State Changeable**, and **Has Read Only Attribute**. Save the plug-in.
 4. Under **Custom Attributes**, create these attributes with **Component** scope.
 
    | Label | Static ID | Type | Display Value → Return Value |
@@ -39,6 +40,7 @@ If the item feeds a database `NUMBER` column, check the submitted value in sessi
    | Decimal Character | `decimal-character` | Select List | Period → `.`, Comma → `,` |
    | Digit Group Separator | `digit-group-separator` | Select List | Space → one literal space, Comma → `,`, Period → `.` |
    | Decimal Character Alternative | `decimal-character-alternative` | Text | Enter the character in Page Designer |
+   | Decimal Places | `decimal-places` | Select List | Add `0` through `10` as both display and return values. Set the default to `2`. |
 
    Leave the attributes optional to match the export. The render procedure uses a period when **Decimal Character** is blank.
 

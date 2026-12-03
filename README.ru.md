@@ -22,8 +22,9 @@ Oracle APEX **26.2.2**.
    | Decimal Character | Символ между целой и дробной частью. | **Comma** |
    | Digit Group Separator | Символ между группами разрядов. Пустое значение отключает группировку. | **Space** |
    | Decimal Character Alternative | Дополнительный символ, который можно набрать как десятичный разделитель. | `.` |
+   | Decimal Places | Количество знаков после запятой от 0 до 10. По умолчанию 2. | **2** |
 
-4. Сохраните и запустите страницу. С этими настройками при вводе `1234.56` поле покажет `1 234,56`. Выбирайте разные символы для десятичного разделителя и разделителя групп.
+4. Сохраните и запустите страницу. С этими настройками при вводе `1234.56` поле покажет `1 234,56`. Укажите разные символы для всех заданных разделителей. Сохранённые значения и поля в режиме чтения форматируются по тем же настройкам.
 
 Если значение сохраняется в столбец Oracle типа `NUMBER`, проверьте, что приходит в состояние сессии. Если значение содержит разделители, удалите разделитель групп и явно укажите десятичный разделитель при преобразовании в число.
 
@@ -31,7 +32,7 @@ Oracle APEX **26.2.2**.
 
 1. В **Shared Components → Plug-ins → Create → From Scratch** создайте плагин типа **Item Type** с именем **MoneyFormat** и статическим ID `MONEYFORMAT`.
 2. Вставьте [render_item.sql](src/plsql/render_item.sql) в **Source → PL/SQL Code**. Укажите `render_item` в **Callbacks → Render Procedure/Function Name**.
-3. В **Supported for** оставьте только **Page Items**. В **Session State → Data Types** выберите **VARCHAR2**. В **Standard Attributes** сначала включите **Is Visible Widget**, затем **Standard Form Element** и **Session State Changeable**. Сохраните плагин.
+3. В **Supported for** оставьте только **Page Items**. В **Session State → Data Types** выберите **VARCHAR2**. В **Standard Attributes** сначала включите **Is Visible Widget**, затем **Standard Form Element**, **Session State Changeable** и **Has Read Only Attribute**. Сохраните плагин.
 4. В **Custom Attributes** создайте атрибуты с областью **Component**.
 
    | Label | Static ID | Type | Display Value → Return Value |
@@ -39,6 +40,7 @@ Oracle APEX **26.2.2**.
    | Decimal Character | `decimal-character` | Select List | Period → `.`, Comma → `,` |
    | Digit Group Separator | `digit-group-separator` | Select List | Space → один обычный пробел, Comma → `,`, Period → `.` |
    | Decimal Character Alternative | `decimal-character-alternative` | Text | Символ вводится в Page Designer |
+   | Decimal Places | `decimal-places` | Select List | Добавьте значения от `0` до `10` как подписи и возвращаемые значения. По умолчанию `2`. |
 
    Как и в экспорте, оставьте атрибуты необязательными. Если **Decimal Character** не задан, обработчик использует точку.
 
