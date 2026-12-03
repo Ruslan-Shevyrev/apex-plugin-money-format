@@ -1,10 +1,12 @@
 # MoneyFormat для Oracle APEX
 
+Oracle APEX **26.2.2**.
+
 [Read in English](README.md)
 
 ## Установка импортом SQL
 
-1. Скачайте [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql), экспортированный из Oracle APEX **26.2.2**.
+1. Скачайте [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql).
 2. Откройте целевое приложение и перейдите в **Shared Components → Plug-ins → Import**.
 3. Выберите SQL-файл. Если APEX предложит указать тип файла, выберите **Plug-in** и нажмите **Next**.
 4. Подтвердите целевое приложение и завершите импорт. Убедитесь, что **MoneyFormat** появился в списке **Plug-ins**. AutoNumeric уже включён в установщик.
@@ -28,7 +30,7 @@
 ## Как восстановить плагин из исходников
 
 1. В **Shared Components → Plug-ins → Create → From Scratch** создайте плагин типа **Item Type** с именем **MoneyFormat** и статическим ID `MONEYFORMAT`.
-2. Вставьте [render_item_apex26.sql](src/plsql/render_item_apex26.sql) в **Source → PL/SQL Code**. Укажите `render_item` в **Callbacks → Render Procedure/Function Name**.
+2. Вставьте [render_item.sql](src/plsql/render_item.sql) в **Source → PL/SQL Code**. Укажите `render_item` в **Callbacks → Render Procedure/Function Name**.
 3. В **Supported for** оставьте только **Page Items**. В **Session State → Data Types** выберите **VARCHAR2**. В **Standard Attributes** сначала включите **Is Visible Widget**, затем **Standard Form Element** и **Session State Changeable**. Сохраните плагин.
 4. В **Custom Attributes** создайте атрибуты с областью **Component**.
 

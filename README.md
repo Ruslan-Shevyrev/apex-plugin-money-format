@@ -1,10 +1,12 @@
 # MoneyFormat for Oracle APEX
 
+Oracle APEX **26.2.2**.
+
 [Читать на русском](README.ru.md)
 
 ## Install by importing SQL
 
-1. Download [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql), exported from Oracle APEX **26.2.2**.
+1. Download [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql).
 2. Open the target application and go to **Shared Components → Plug-ins → Import**.
 3. Select the SQL file, choose **Plug-in** if prompted for the file type, and click **Next**.
 4. Confirm the target application and complete the import. Check that **MoneyFormat** appears in **Plug-ins**. The export already includes AutoNumeric.
@@ -28,7 +30,7 @@ If the item feeds a database `NUMBER` column, check the submitted value in sessi
 ## Recreate from source if needed
 
 1. In **Shared Components → Plug-ins → Create → From Scratch**, create an **Item Type** named **MoneyFormat** with static ID `MONEYFORMAT`.
-2. Paste [render_item_apex26.sql](src/plsql/render_item_apex26.sql) into **Source → PL/SQL Code**. Enter `render_item` in **Callbacks → Render Procedure/Function Name**.
+2. Paste [render_item.sql](src/plsql/render_item.sql) into **Source → PL/SQL Code**. Enter `render_item` in **Callbacks → Render Procedure/Function Name**.
 3. Under **Supported for**, select **Page Items** only. Select **VARCHAR2** under **Session State → Data Types**. Under **Standard Attributes**, select **Is Visible Widget** first, then **Standard Form Element** and **Session State Changeable**. Save the plug-in.
 4. Under **Custom Attributes**, create these attributes with **Component** scope.
 
