@@ -4,6 +4,8 @@ Oracle APEX **26.2.2**.
 
 [Читать на русском](README.ru.md)
 
+![Local MoneyFormat demo showing RUB, USD, a EUR refund, and a four-decimal unit price](docs/images/moneyformat-demo.png)
+
 ## Install by importing SQL
 
 1. Download [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql).

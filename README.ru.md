@@ -4,6 +4,8 @@ Oracle APEX **26.2.2**.
 
 [Read in English](README.md)
 
+![Локальное демо MoneyFormat: рубли, доллары, возврат в евро и цена с четырьмя дробными знаками](docs/images/moneyformat-demo.png)
+
 ## Установка импортом SQL
 
 1. Скачайте [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql).
