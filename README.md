@@ -1,33 +1,55 @@
-# Money-Format
-Oracle APEX plugin used to convert number to money (currency) format
+# MoneyFormat for Oracle APEX
 
-APEX Version: 		19.2.0.00.18\
-APEX realize date: 	2019.10.04
+[Читать на русском](README.ru.md)
 
-## AutoNumeric
+## Install by importing SQL
 
-The plugin used the library **autoNumeric**
-https://github.com/autoNumeric/autoNumeric
+1. Download [item_type_plugin_moneyformat.sql](item_type_plugin_moneyformat.sql), exported from Oracle APEX **26.2.2**.
+2. Open the target application and go to **Shared Components → Plug-ins → Import**.
+3. Select the SQL file, choose **Plug-in** if prompted for the file type, and click **Next**.
+4. Confirm the target application and complete the import. Check that **MoneyFormat** appears in **Plug-ins**. The export already includes AutoNumeric.
 
-LICENSE https://github.com/Ruslan-Shevyrev/apex-plugin-MoneyFormat/blob/master/LICENSE_AUTONUMERIC
+## Use MoneyFormat
 
-## Parameters
+1. In **Page Designer**, add a page item and set **Type** to **MoneyFormat**.
+2. Set the item name and label, for example `P2_AMOUNT` and **Amount**.
+3. Configure the separators.
 
-### Decimal Character
-Defines what decimal separator character is used
+   | Attribute | What it controls | Example |
+   | --- | --- | --- |
+   | Decimal Character | Character displayed between the integer and fractional parts. | **Comma** |
+   | Digit Group Separator | Character between groups of digits. Leave blank to disable grouping. | **Space** |
+   | Decimal Character Alternative | Additional character accepted as a decimal separator when typing. | `.` |
 
-**Type:** 		*SelectList*
-		
-### Digit Group Separator	
-Defines the thousand grouping separator character
+4. Save and run the page. With these settings, typing `1234.56` displays `1 234,56`. Choose different characters for the decimal and grouping separators.
 
-**Type:** 		*SelectList*
+If the item feeds a database `NUMBER` column, check the submitted value in session state. If it contains separators, remove grouping and use an explicit decimal separator when converting it to a number.
 
-### Decimal Character Alternative
-Allow to declare an alternative decimal separator which is automatically replaced by `decimalCharacter` when typed
-This is useful for countries that use a comma ',' as the decimal character and have keyboards with numeric pads providing a period '.' as the decimal character (in France or Spain for instance)
+## Recreate from source if needed
 
-**Type:** 		*Text*
+1. In **Shared Components → Plug-ins → Create → From Scratch**, create an **Item Type** named **MoneyFormat** with static ID `MONEYFORMAT`.
+2. Paste [render_item_apex26.sql](src/plsql/render_item_apex26.sql) into **Source → PL/SQL Code**. Enter `render_item` in **Callbacks → Render Procedure/Function Name**.
+3. Under **Supported for**, select **Page Items** only. Select **VARCHAR2** under **Session State → Data Types**. Under **Standard Attributes**, select **Is Visible Widget** first, then **Standard Form Element** and **Session State Changeable**. Save the plug-in.
+4. Under **Custom Attributes**, create these attributes with **Component** scope.
 
-#### Instructions
-1.  Download and install plugin
+   | Label | Static ID | Type | Display Value → Return Value |
+   | --- | --- | --- | --- |
+   | Decimal Character | `decimal-character` | Select List | Period → `.`, Comma → `,` |
+   | Digit Group Separator | `digit-group-separator` | Select List | Space → one literal space, Comma → `,`, Period → `.` |
+   | Decimal Character Alternative | `decimal-character-alternative` | Text | Enter the character in Page Designer |
+
+   Leave the attributes optional to match the export. The render procedure uses a period when **Decimal Character** is blank.
+
+5. Under **Files → Create File**, upload [autonumeric.min.js](src/js/autonumeric.min.js) and leave **Directory** blank.
+6. Test the item on a page, including submission. Use **Export Plug-in** to generate a new SQL installer.
+
+## AutoNumeric license
+
+[AutoNumeric](https://github.com/autoNumeric/autoNumeric) 4.6.0 is distributed under the MIT License. The full copyright and permission notice is included in [autonumeric.min.js](src/js/autonumeric.min.js) and in the JavaScript embedded in the installer.
+
+<table>
+	<tr>
+		<td valign="center" width="49%"><img src="https://github.com/Ruslan-Shevyrev/Ruslan-Shevyrev/blob/main/logoRS/logo_mini.gif" title="logo"></td>
+		<td valign="center" width="49%"><img src="https://github.com/Ruslan-Shevyrev/Ruslan-Shevyrev/blob/main/logoRS/logoRS_FULL.png" title="RuslanShevyrev"></td>
+	</tr>
+</table>
